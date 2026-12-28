@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 
-const cube = new THREE.BoxGeometry();
-const period = 1.2, impact = 0.76;
-const lean = 0.16;
-const shoulder = 0.625;
-// At contact the arm and handle are horizontal, with the bottom tooth at y = 1.
-const pixel = (0.75 + shoulder * Math.cos(lean) - 1) / 6.5;
+const cubeGeometry = new THREE.BoxGeometry();
+const SWING_PERIOD = 1.2; // Số giây của một nhịp đào.
+const IMPACT_TIME = 0.76; // Thời điểm cúp chạm đá trong nhịp đầu tiên.
+const BODY_LEAN = 0.16;
+const SHOULDER_HEIGHT = 0.625;
+// Chọn kích thước pixel của cúp để răng dưới chạm đúng mặt đá tại y = 1.
+const PICKAXE_PIXEL_SIZE = (0.75 + SHOULDER_HEIGHT * Math.cos(BODY_LEAN) - 1) / 6.5;
 
-function joint(parent, name, x, y, z) {
+// Group đóng vai trò khớp: khi cha xoay, các bộ phận con xoay theo.
+function createJoint(parent, name, x, y, z) {
   const node = new THREE.Group();
   node.name = name;
   node.position.set(x, y, z);
@@ -15,34 +17,35 @@ function joint(parent, name, x, y, z) {
   return node;
 }
 
-function box(parent, mat, x, y, z, w, h, d, name = '') {
-  const mesh = new THREE.Mesh(cube, mat);
+// Vị trí (x, y, z) là tâm khối; kích thước là (width, height, depth).
+function createBox(parent, material, x, y, z, width, height, depth, name = '') {
+  const mesh = new THREE.Mesh(cubeGeometry, material);
   mesh.name = name;
   mesh.position.set(x, y, z);
-  mesh.scale.set(w, h, d);
+  mesh.scale.set(width, height, depth);
   mesh.castShadow = mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
 
-function pickaxe(arm, mats) {
-  const tool = joint(arm, 'Pickaxe', 0, -0.55, 0);
-  tool.scale.setScalar(pixel);
-  box(tool, mats.woodDark, 4.5, 0, 0, 18, 2.5, 1.8);
-  box(tool, mats.wood, 4.5, 0, 0, 17, 1.4, 1.85);
-  // Each row is mirrored across the handle. The iron sits proud of its rim.
+function createPickaxe(arm, materials) {
+  const tool = createJoint(arm, 'Pickaxe', 0, -0.55, 0);
+  tool.scale.setScalar(PICKAXE_PIXEL_SIZE);
+  createBox(tool, materials.woodDark, 4.5, 0, 0, 18, 2.5, 1.8);
+  createBox(tool, materials.wood, 4.5, 0, 0, 17, 1.4, 1.85);
+  // Ghép từng hàng lưỡi cúp đối xứng qua cán; phần sắt sáng nhô khỏi viền.
   for (let y = -6; y <= 6; y++) {
     const x = [12, 12, 12, 11, 10, 9, 8][Math.abs(y)];
     const width = Math.abs(y) === 6 ? 2 : 3;
-    box(tool, mats.ironDark, x + width / 2, y, 0, width, 1, 2);
-    if (width === 3) box(tool, mats.iron, x + 1.35, y, 0, 1.7, 1, 2.08);
+    createBox(tool, materials.ironDark, x + width / 2, y, 0, width, 1, 2);
+    if (width === 3) createBox(tool, materials.iron, x + 1.35, y, 0, 1.7, 1, 2.08);
   }
-  const tip = joint(tool, 'Tip', 9, -6.5, 0);
+  const tip = createJoint(tool, 'Tip', 9, -6.5, 0);
   return { tool, tip };
 }
 
-function cracks(stage) {
-  // A tiny alpha mask keeps the two stages readable on the stone texture.
+function createCrackMaterial(stage) {
+  // Ký tự 1 là vết nứt sau nhát đầu, 2 là phần nứt thêm sau nhát thứ hai.
   const rows = [
     '  1         2', '   1       2', '   1      2', '    11    2   22',
     '      1  2  22', '       12 22', '   222 112', '222   2111',
@@ -52,7 +55,10 @@ function cracks(stage) {
   const bytes = new Uint8Array(16 * 16 * 4);
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
-      if (row[x] !== ' ' && Number(row[x]) <= stage) bytes[4 * (16 * y + x) + 3] = 255;
+      if (row[x] !== ' ' && Number(row[x]) <= stage) {
+        const alphaIndex = 4 * (16 * y + x) + 3;
+        bytes[alphaIndex] = 255; // Pixel đen hiện rõ; các pixel khác trong suốt.
+      }
     }
   });
   const map = new THREE.DataTexture(bytes, 16, 16);
@@ -60,70 +66,93 @@ function cracks(stage) {
   return new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.68, depthWrite: false });
 }
 
-export function createMiner(scene, mats) {
-  const steve = joint(scene, 'Steve', -0.7, 0, 0);
-  const torso = joint(steve, 'Hips', 0, 0.75, 0);
-  box(torso, mats.shirt, 0, 0.375, 0, 0.25, 0.75, 0.5);
-  const neck = joint(torso, 'Neck', 0, 0.75, 0);
-  box(neck, mats.head, 0, 0.25, 0, 0.5, 0.5, 0.5, 'Head');
+function createSteve(scene, materials) {
+  const steve = createJoint(scene, 'Steve', -0.7, 0, 0);
+  const torso = createJoint(steve, 'Hips', 0, 0.75, 0);
+  createBox(torso, materials.shirt, 0, 0.375, 0, 0.25, 0.75, 0.5);
+  const neck = createJoint(torso, 'Neck', 0, 0.75, 0);
+  createBox(neck, materials.head, 0, 0.25, 0, 0.5, 0.5, 0.5, 'Head');
 
-  function limb(side, sign) {
-    const x = -sign * 0.052, z = sign * 0.126;
-    box(steve, mats.pants, x, 0.45, z, 0.25, 0.6, 0.25);
-    box(steve, mats.boots, x + 0.012, 0.075, z, 0.274, 0.15, 0.25, side + 'Boot');
-    const arm = joint(torso, side + 'Arm', 0, shoulder, sign * 0.384);
-    box(arm, mats.sleeve, 0, 0, 0, 0.268, 0.25, 0.268);
-    box(arm, mats.skin, 0, -0.375, 0, 0.25, 0.5, 0.25);
+  // sign = -1 là bên trái, +1 là bên phải.
+  function createLimbs(side, sign) {
+    const x = -sign * 0.052;
+    const z = sign * 0.126;
+    createBox(steve, materials.pants, x, 0.45, z, 0.25, 0.6, 0.25);
+    createBox(steve, materials.boots, x + 0.012, 0.075, z, 0.274, 0.15, 0.25, side + 'Boot');
+    const arm = createJoint(torso, side + 'Arm', 0, SHOULDER_HEIGHT, sign * 0.384);
+    createBox(arm, materials.sleeve, 0, 0, 0, 0.268, 0.25, 0.268);
+    createBox(arm, materials.skin, 0, -0.375, 0, 0.25, 0.5, 0.25);
     return arm;
   }
-  const left = limb('Left', -1), right = limb('Right', 1);
-  const { tool, tip } = pickaxe(left, mats);
-  const rock = box(scene, mats.stone, 0.7, 0.5, -0.1, 1, 1, 1, 'Rock');
-  const masks = [cracks(1), cracks(2)];
-  const damage = box(rock, masks[0], 0, 0, 0, 1.002, 1.002, 1.002);
-  damage.castShadow = false;
-  const chips = Array.from({ length: 18 }, () => box(scene, mats.stone, 0, 0, 0, 1, 1, 1));
+  const leftArm = createLimbs('Left', -1);
+  const rightArm = createLimbs('Right', 1);
+  const { tool, tip } = createPickaxe(leftArm, materials);
+  return { steve, torso, neck, leftArm, rightArm, tool, tip };
+}
 
-  function update(seconds) {
-    // Count from the last strike so scrubbing or pausing needs no stored state.
-    const elapsed = seconds - impact;
-    const hits = Math.floor(elapsed / period + 1e-9);
-    const strike = hits % 3;
-    const age = Math.max(0, elapsed - hits * period);
-    const lift = THREE.MathUtils.smoothstep(age, 0.03, 0.81);
-    const swing = Math.max(0, (age - 0.81) / (period - 0.81));
-    const up = lift * (1 - swing * swing);
-    torso.rotation.z = -lean + 0.21 * up;
-    neck.rotation.set(0, -0.28, -0.22 + 0.12 * up, 'YZX');
-    right.rotation.z = -0.42 + 0.72 * up;
-    left.rotation.set(0, -0.14 * up, Math.PI / 2 + lean + 0.48 * up, 'YZX');
-    tool.rotation.z = 1.25 * up - left.rotation.z - torso.rotation.z;
+export function createMiner(scene, materials) {
+  const { steve, torso, neck, leftArm, rightArm, tool, tip } = createSteve(scene, materials);
+  const rock = createBox(scene, materials.stone, 0.7, 0.5, -0.1, 1, 1, 1, 'Rock');
+  const crackMaterials = [createCrackMaterial(1), createCrackMaterial(2)];
+  const crackOverlay = createBox(rock, crackMaterials[0], 0, 0, 0, 1.002, 1.002, 1.002);
+  crackOverlay.castShadow = false;
+  const fragments = Array.from({ length: 18 }, () => createBox(scene, materials.stone, 0, 0, 0, 1, 1, 1));
 
-    const broken = strike === 2 && age > 0.025;
-    const size = broken ? THREE.MathUtils.smoothstep(age, 0.60, 0.85) : 1;
+  function updatePose(timeSinceHit) {
+    // Nâng cúp chậm, sau đó hạ nhanh theo bình phương tiến độ.
+    const lift = THREE.MathUtils.smoothstep(timeSinceHit, 0.03, 0.81);
+    const swing = Math.max(0, (timeSinceHit - 0.81) / (SWING_PERIOD - 0.81));
+    const raiseAmount = lift * (1 - swing * swing);
+    torso.rotation.z = -BODY_LEAN + 0.21 * raiseAmount;
+    neck.rotation.set(0, -0.28, -0.22 + 0.12 * raiseAmount, 'YZX');
+    rightArm.rotation.z = -0.42 + 0.72 * raiseAmount;
+    leftArm.rotation.set(0, -0.14 * raiseAmount, Math.PI / 2 + BODY_LEAN + 0.48 * raiseAmount, 'YZX');
+    // Bù góc của thân và tay để điều khiển hướng cúp trong không gian.
+    tool.rotation.z = 1.25 * raiseAmount - leftArm.rotation.z - torso.rotation.z;
+  }
+
+  function updateRock(hitInCycle, timeSinceHit, isBroken) {
+    // Đá vỡ rồi lớn dần trở lại từ giây 0.60 đến 0.85 sau cú chạm.
+    const size = isBroken ? THREE.MathUtils.smoothstep(timeSinceHit, 0.60, 0.85) : 1;
     rock.visible = size > 0;
     rock.scale.setScalar(size);
     rock.position.y = size / 2;
-    damage.visible = strike === 0 || strike === 1;
-    damage.material = strike === 1 ? masks[1] : masks[0];
+    crackOverlay.visible = hitInCycle === 0 || hitInCycle === 1;
+    crackOverlay.material = hitInCycle === 1 ? crackMaterials[1] : crackMaterials[0];
+  }
 
-    chips.forEach((chip, i) => {
+  function updateFragments(hitIndex, timeSinceHit, isBroken) {
+    fragments.forEach((fragment, i) => {
       const angle = i * 2.4;
-      const life = age / (broken ? 0.6 : 0.42);
-      chip.visible = hits >= 0 && life > 0 && life < 1 && (broken || i < 7);
-      if (!chip.visible) return;
-      const radius = (broken ? 0.82 : 0.52) * life;
-      const scale = (broken ? 0.15 : 0.05) * (1 + (i % 4) / 4) * (1 - life * life);
-      chip.scale.setScalar(scale);
-      chip.position.set(
-        (broken ? rock.position.x : 0.46) + radius * Math.cos(angle),
-        (1 - life) * (1 + (1.7 + i % 4) * life),
-        (broken ? rock.position.z : left.position.z) + radius * Math.sin(angle),
+      const lifeProgress = timeSinceHit / (isBroken ? 0.6 : 0.42);
+      fragment.visible = hitIndex >= 0 && lifeProgress > 0 && lifeProgress < 1 && (isBroken || i < 7);
+      if (!fragment.visible) return;
+      const radius = (isBroken ? 0.82 : 0.52) * lifeProgress;
+      const scale = (isBroken ? 0.15 : 0.05) * (1 + (i % 4) / 4) * (1 - lifeProgress * lifeProgress);
+      fragment.scale.setScalar(scale);
+      fragment.position.set(
+        (isBroken ? rock.position.x : 0.46) + radius * Math.cos(angle),
+        (1 - lifeProgress) * (1 + (1.7 + i % 4) * lifeProgress),
+        (isBroken ? rock.position.z : leftArm.position.z) + radius * Math.sin(angle),
       );
-      chip.rotation.set(angle, life * 6, angle + life * 4);
+      fragment.rotation.set(angle, lifeProgress * 6, angle + lifeProgress * 4);
     });
   }
 
+  function update(seconds) {
+    // Tính từ thời gian tuyệt đối nên tạm dừng không làm lệch nhịp.
+    // Trước cú chạm đầu tiên, hitIndex = -1: chưa hiện vết nứt hay mảnh đá.
+    const elapsed = seconds - IMPACT_TIME;
+    const hitIndex = Math.floor(elapsed / SWING_PERIOD + 1e-9);
+    const hitInCycle = hitIndex % 3; // 0: nứt ít, 1: nứt nhiều, 2: vỡ.
+    const timeSinceHit = Math.max(0, elapsed - hitIndex * SWING_PERIOD);
+    const isBroken = hitInCycle === 2 && timeSinceHit > 0.025;
+
+    updatePose(timeSinceHit);
+    updateRock(hitInCycle, timeSinceHit, isBroken);
+    updateFragments(hitIndex, timeSinceHit, isBroken);
+  }
+
   update(0);
-  return { update, steve, rock, tip, period, impact };
+  return { update, steve, rock, tip, period: SWING_PERIOD, impact: IMPACT_TIME };
 }

@@ -1,15 +1,16 @@
-import { readFile, writeFile } from 'node:fs/promises'
-import { build } from 'esbuild'
+import { copyFile, mkdir } from 'node:fs/promises';
+import { build } from 'esbuild';
 
-// Gói cả Three.js và cảnh 3D vào một trang để mở trực tiếp khi ngoại tuyến.
-const { outputFiles } = await build({
+// Gói thư viện và mã nguồn vào file JS riêng để index.html mở được ngoại tuyến.
+// Sửa các file trong src/, sau đó chạy npm run build; không sửa dist/app.js.
+await mkdir('dist', { recursive: true });
+await build({
   entryPoints: ['src/main.js'],
+  outfile: 'dist/app.js',
   bundle: true,
-  minify: true,
-  write: false,
-  format: 'iife'
-})
-const html = await readFile('src/page.html', 'utf8')
-const license = await readFile('node_modules/three/LICENSE', 'utf8')
-const script = `<!--\n${license}\n-->\n<script>${outputFiles[0].text}</script>`
-await writeFile('index.html', html.replace('<!-- bundle -->', () => script))
+  minify: false,
+  format: 'iife',
+  banner: { js: '// File tự sinh từ src/main.js. Chạy npm run build để cập nhật.' },
+});
+await copyFile('node_modules/three/LICENSE', 'dist/THREE-LICENSE.txt');
+console.log('Đã tạo dist/app.js. Mở index.html để xem cảnh.');
