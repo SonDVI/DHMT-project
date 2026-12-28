@@ -1,0 +1,17 @@
+body {
+  margin: 0;
+  background: #8fd4ff;
+}
+
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+}
+
+p {
+  margin: 20vh auto;
+  max-width: 32em;
+  padding: 1rem;
+  font: 1.2rem system-ui;
+}
