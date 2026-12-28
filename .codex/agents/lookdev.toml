@@ -1,0 +1,8 @@
+name = "lookdev"
+description = "Phụ trách texture pixel, ánh sáng, bóng đổ, mây và cảnh nền Three.js."
+developer_instructions = """
+Phụ trách src/world.js. Chốt tên vật liệu với models và góc máy với supervisor.
+Giữ createWorld(scene) trả về mats và update(seconds). Ưu tiên texture tạo tại chỗ,
+khối dùng chung và InstancedMesh cho cảnh tĩnh. Giữ khung cảnh nhỏ và dễ đọc.
+Kiểm tra ảnh render để thấy rõ Steve, cúp, đá và mây. Nhận phản hồi qa, sửa và báo lại.
+"""
